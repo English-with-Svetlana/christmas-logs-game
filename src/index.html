@@ -36,6 +36,45 @@
       <button id="victory-close" class="image-button close" type="button" aria-label="Close celebration"></button>
     </dialog>
   </main>
+  <script>
+    (() => {
+      const revision = '@@revision@@';
+      const url = new URL(location.href);
+      const updateKey = '_game_revision';
+      const refreshed = url.searchParams.has(updateKey);
+      if (refreshed) {
+        url.searchParams.delete(updateKey);
+        history.replaceState(history.state, '', url);
+      }
+      if (!/^https?:$/.test(url.protocol)) return;
+
+      // Check independently of the game script so cached HTML can recover
+      // even if its old fingerprinted assets have already been removed.
+      let played = false;
+      for (const event of ['pointerdown', 'keydown']) {
+        addEventListener(event, () => { played = true; }, { once: true, capture: true });
+      }
+      async function checkVersion() {
+        if (played) return;
+        try {
+          const manifest = new URL('./version.txt', url);
+          manifest.searchParams.set('_check', Date.now().toString(36));
+          const response = await fetch(manifest, { cache: 'no-store', priority: 'low' });
+          if (!response.ok) return;
+          const latest = (await response.text()).trim();
+          if (played || latest === revision || !/^[a-f0-9]{12}$/.test(latest)) return;
+          url.searchParams.set(updateKey, latest);
+          location.replace(url.href);
+        } catch {
+          // The game can still run during a temporary update-check failure.
+        }
+      }
+      if (!refreshed) checkVersion();
+      addEventListener('pageshow', (event) => {
+        if (event.persisted) checkVersion();
+      });
+    })();
+  </script>
   <script defer src="@@js@@"></script>
 </body>
 </html>

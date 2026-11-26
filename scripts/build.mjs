@@ -136,8 +136,11 @@ const config = JSON.stringify({ images, pairs, geometry });
 const js = publish('game.js', `const assets = ${config};\n${readFileSync('src/game.js', 'utf8')}`);
 const css = publish('game.css', readFileSync('src/game.css', 'utf8'));
 const html = readFileSync('src/index.html', 'utf8');
-writeFileSync('docs/index.html', html.replaceAll(/@@(js|css|background|firstLog|fifthLog)@@/g,
-  (_, key) => ({ js, css, background: images.background, firstLog: pairs[0].left, fifthLog: pairs[4].left })[key]));
+const entry = html.replaceAll(/@@(js|css|background|firstLog|fifthLog)@@/g,
+  (_, key) => ({ js, css, background: images.background, firstLog: pairs[0].left, fifthLog: pairs[4].left })[key]);
+const revision = createHash('sha256').update(entry).digest('hex').slice(0, 12);
+writeFileSync('docs/index.html', entry.replace('@@revision@@', revision));
+writeFileSync('docs/version.txt', `${revision}\n`);
 writeFileSync('docs/.nojekyll', '');
 for (const filename of readdirSync('docs/assets')) {
   if (/\.[a-f0-9]{12}\.(js|css|png|webp)$/.test(filename) && !output.has(filename)) {
