@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const { width, height, rightX } = assets.geometry;
+const { width, height, rightX, artWidth, artHeight, artRightX } = assets.geometry;
 const board = $('board');
 const stage = $('stage');
 const inspect = $('inspect');
@@ -92,10 +92,11 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-function image(src, alt = '') {
+function image(src, alt = '', priority = 'auto') {
   const element = new Image();
   element.alt = alt;
   element.draggable = false;
+  element.fetchPriority = priority;
   element.src = src;
   return element;
 }
@@ -103,7 +104,7 @@ function image(src, alt = '') {
 async function compositingImage(element) {
   if (!window.createImageBitmap) return element;
   try {
-    // Make alpha rounding consistent when the canvas combines the lossless halves.
+    // Make alpha rounding consistent when the canvas combines the two halves.
     return await createImageBitmap(element, { premultiplyAlpha: 'none' });
   } catch {
     return element;
@@ -133,9 +134,9 @@ function locationOf(piece) {
 function draw(slot) {
   // Composite at native resolution before scaling, avoiding a filtered hairline
   // between two independently resampled, complementary alpha edges.
-  slot.context.clearRect(0, 0, width, height);
+  slot.context.clearRect(0, 0, artWidth, artHeight);
   slot.context.drawImage(slot.leftPixels, 0, 0);
-  if (slot.piece) slot.context.drawImage(slot.piece.pixels, rightX, 0);
+  if (slot.piece) slot.context.drawImage(slot.piece.pixels, artRightX, 0);
   present(slot);
 }
 
@@ -156,7 +157,8 @@ function present(slot) {
 
 function updateControls() {
   check.disabled = busy || won || slots.some((slot) => !slot.piece);
-  for (const piece of pieces) piece.button.disabled = busy || Boolean(piece.slot?.locked);
+  for (const piece of pieces) piece.button.disabled = busy || !piece.pixels || Boolean(piece.slot?.locked);
+  for (const slot of slots) slot.destination.disabled = !slot.leftPixels || slot.locked;
 }
 
 function announce(message) {
@@ -182,7 +184,6 @@ function openDefinition(piece) {
   preview.alt += `. Letters: ${letters[piece.id]}.`;
   $('definition').replaceChildren(preview);
   $('return').hidden = !piece.slot;
-  slots.forEach((slot) => { slot.destination.disabled = slot.locked; });
   openDialog(inspect);
 }
 
@@ -225,7 +226,7 @@ async function animatePiece(piece) {
 
 async function assign(slot) {
   const piece = selected;
-  if (!piece || busy || slot?.locked) return;
+  if (!piece || busy || (slot && (!slot.leftPixels || slot.locked))) return;
   play('select');
   closeDefinition(false);
   if (piece.slot === slot) {
@@ -525,14 +526,12 @@ $('phrase').addEventListener('submit', (event) => {
 
 async function init() {
   const home = shuffledPositions();
-  const preload = [image(assets.images.background)];
+  const startup = [];
   for (const [control, name] of [
     [check, 'tick'], [$('phrase-check'), 'tick'],
     [$('inspect-close'), 'close'], [$('victory-close'), 'close'],
   ]) {
-    const icon = image(assets.images[name]);
-    control.append(icon);
-    preload.push(icon);
+    control.append(image(assets.images[name], '', 'high'));
   }
 
   numbers.forEach((id) => {
@@ -547,8 +546,8 @@ async function init() {
     $('logs').append(canvas);
     slot.canvas = canvas;
     const composite = document.createElement('canvas');
-    composite.width = width;
-    composite.height = height;
+    composite.width = artWidth;
+    composite.height = artHeight;
     slot.composite = composite;
     slot.context = composite.getContext('2d');
 
@@ -563,37 +562,43 @@ async function init() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'blanket';
+    button.hidden = true;
     button.style.width = `${width - rightX}px`;
     const piece = { id, home: home[id], image: right, button, slot: null };
     button.style.transform = locationOf(piece);
     button.addEventListener('click', () => openDefinition(piece));
     button.append(right);
     pieces.push(piece);
-    preload.push(slot.left, right);
+    startup.push(
+      slot.left.decode().then(() => compositingImage(slot.left)).then((pixels) => {
+        slot.leftPixels = pixels;
+        draw(slot);
+        updateControls();
+      }),
+      right.decode().then(() => compositingImage(right)).then((pixels) => {
+        piece.pixels = pixels;
+        button.hidden = false;
+        updateControls();
+      }),
+    );
   });
 
   // The initial keyboard order follows the shuffled tray, independent of answers.
   for (const piece of [...pieces].sort((a, b) => a.home - b.home)) {
     $('blankets').append(piece.button);
   }
+  updateControls();
+  board.hidden = false;
   try {
-    await Promise.all(preload.map((asset) => asset.decode()));
-    await Promise.all(pieces.map(async (piece) => {
-      const slot = slots[piece.id];
-      [slot.leftPixels, piece.pixels] = await Promise.all([
-        compositingImage(slot.left), compositingImage(piece.image),
-      ]);
-    }));
-    slots.forEach(draw);
-    board.hidden = false;
-    // Fetch the celebration artwork after the board is ready to play.
-    const pablo = image(assets.images.pablo, 'Merry Christmas, Pablo!');
+    await Promise.all(startup);
+    // Celebration art does not compete with the initial board.
+    const pablo = image(assets.images.pablo, 'Merry Christmas, Pablo!', 'low');
     $('greeting').append(pablo);
     greetingReady = pablo.decode().then(() => true, () => false);
   } catch {
     $('load-error').hidden = false;
+    board.hidden = true;
   }
-  updateControls();
 }
 
 init();

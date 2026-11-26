@@ -23,7 +23,7 @@ src/
   game.css           Stage, dialogs, and feedback
   game.js            Matching, audio, celebration, and phrase validation
 scripts/
-  build.mjs          Lossless image splitting and production build
+  build.mjs          Image optimization, splitting, and production build
 docs/
   .nojekyll
   index.html         GitHub Pages entry point
@@ -33,7 +33,7 @@ docs/
 ## Rebuild after changes
 
 1. Edit `src/` or update the supplied files in `images/`. If the numbered artwork changes dimensions or the blanket edge moves, review the cut coordinates in `scripts/build.mjs` before building.
-2. With Node.js 20 or later, FFmpeg, and `cwebp` installed locally, run `node scripts/build.mjs`. The script verifies the eight cuts against the originals and checks every WebP conversion for a lossless RGBA round trip. The build keeps embedded ICC colour profiles and uses the smaller verified format for each unsplit image.
+2. With Node.js 20 or later, FFmpeg, and `cwebp` installed locally, run `node scripts/build.mjs`. The script resizes whole logs before splitting them on a shared pixel grid, then uses high-quality WebP and verifies the split halves’ alpha channels after encoding. The full-resolution PNG originals stay in `images/`.
 3. Preview `/docs/` and check matching, feedback, and the phrase stage. Keep the generated `docs/` files together when committing an update.
 
 The entry URL stays stable. Each build embeds content-hashed asset URLs and removes superseded generated files. The host, browser, or Genially may still cache the entry HTML briefly. Reload the presentation after the new deployment completes to pick up the latest entry page.

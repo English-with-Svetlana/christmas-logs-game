@@ -1,8 +1,8 @@
-const assets = {"images":{"background":"./assets/background.618d4880e9b3.webp","close":"./assets/close.8336d8692cca.webp","tick":"./assets/tick.817cf4f7bef3.webp","pablo":"./assets/pablo.88a75165a144.webp"},"pairs":[{"left":"./assets/1-left.26c9db254549.webp","right":"./assets/1-right.c5becd8b8edf.webp"},{"left":"./assets/2-left.ff96799559a1.webp","right":"./assets/2-right.6519051a347e.webp"},{"left":"./assets/3-left.82fece2ddd9c.webp","right":"./assets/3-right.90998ee43dbb.webp"},{"left":"./assets/4-left.44c8692b0a69.webp","right":"./assets/4-right.82bd7e79f38e.webp"},{"left":"./assets/5-left.801a8c07bb0d.webp","right":"./assets/5-right.7abf008b0643.webp"},{"left":"./assets/6-left.d9a616f1f089.webp","right":"./assets/6-right.ee856c7dfb55.webp"},{"left":"./assets/7-left.d17d8e906839.webp","right":"./assets/7-right.6de15abbebe6.webp"},{"left":"./assets/8-left.1553569150c5.webp","right":"./assets/8-right.f71cb4827743.webp"}],"geometry":{"width":1800,"height":750,"rightX":800}};
+const assets = {"images":{"background":"./assets/background.38a92360688b.webp","close":"./assets/close.1378402bc0bd.webp","tick":"./assets/tick.da8141a6c20a.webp","pablo":"./assets/pablo.55595b300bd9.webp"},"pairs":[{"left":"./assets/1-left.d808a68394de.webp","right":"./assets/1-right.0640dc4b5462.webp"},{"left":"./assets/2-left.f7588904308b.webp","right":"./assets/2-right.325ec56cac03.webp"},{"left":"./assets/3-left.16aa717ef51f.webp","right":"./assets/3-right.d603fd66fa8f.webp"},{"left":"./assets/4-left.d6c04d9a8338.webp","right":"./assets/4-right.9ddf8e132491.webp"},{"left":"./assets/5-left.47fa57f45e8f.webp","right":"./assets/5-right.3306aaf955ff.webp"},{"left":"./assets/6-left.99580d1582cd.webp","right":"./assets/6-right.d2de8a1f8883.webp"},{"left":"./assets/7-left.5cc84c268b0a.webp","right":"./assets/7-right.1d870d958e8e.webp"},{"left":"./assets/8-left.3289d1e28376.webp","right":"./assets/8-right.a705b09bab2b.webp"}],"geometry":{"width":1800,"height":750,"rightX":800,"artWidth":1440,"artHeight":600,"artRightX":640}};
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const { width, height, rightX } = assets.geometry;
+const { width, height, rightX, artWidth, artHeight, artRightX } = assets.geometry;
 const board = $('board');
 const stage = $('stage');
 const inspect = $('inspect');
@@ -93,10 +93,11 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-function image(src, alt = '') {
+function image(src, alt = '', priority = 'auto') {
   const element = new Image();
   element.alt = alt;
   element.draggable = false;
+  element.fetchPriority = priority;
   element.src = src;
   return element;
 }
@@ -104,7 +105,7 @@ function image(src, alt = '') {
 async function compositingImage(element) {
   if (!window.createImageBitmap) return element;
   try {
-    // Make alpha rounding consistent when the canvas combines the lossless halves.
+    // Make alpha rounding consistent when the canvas combines the two halves.
     return await createImageBitmap(element, { premultiplyAlpha: 'none' });
   } catch {
     return element;
@@ -134,9 +135,9 @@ function locationOf(piece) {
 function draw(slot) {
   // Composite at native resolution before scaling, avoiding a filtered hairline
   // between two independently resampled, complementary alpha edges.
-  slot.context.clearRect(0, 0, width, height);
+  slot.context.clearRect(0, 0, artWidth, artHeight);
   slot.context.drawImage(slot.leftPixels, 0, 0);
-  if (slot.piece) slot.context.drawImage(slot.piece.pixels, rightX, 0);
+  if (slot.piece) slot.context.drawImage(slot.piece.pixels, artRightX, 0);
   present(slot);
 }
 
@@ -157,7 +158,8 @@ function present(slot) {
 
 function updateControls() {
   check.disabled = busy || won || slots.some((slot) => !slot.piece);
-  for (const piece of pieces) piece.button.disabled = busy || Boolean(piece.slot?.locked);
+  for (const piece of pieces) piece.button.disabled = busy || !piece.pixels || Boolean(piece.slot?.locked);
+  for (const slot of slots) slot.destination.disabled = !slot.leftPixels || slot.locked;
 }
 
 function announce(message) {
@@ -183,7 +185,6 @@ function openDefinition(piece) {
   preview.alt += `. Letters: ${letters[piece.id]}.`;
   $('definition').replaceChildren(preview);
   $('return').hidden = !piece.slot;
-  slots.forEach((slot) => { slot.destination.disabled = slot.locked; });
   openDialog(inspect);
 }
 
@@ -226,7 +227,7 @@ async function animatePiece(piece) {
 
 async function assign(slot) {
   const piece = selected;
-  if (!piece || busy || slot?.locked) return;
+  if (!piece || busy || (slot && (!slot.leftPixels || slot.locked))) return;
   play('select');
   closeDefinition(false);
   if (piece.slot === slot) {
@@ -526,14 +527,12 @@ $('phrase').addEventListener('submit', (event) => {
 
 async function init() {
   const home = shuffledPositions();
-  const preload = [image(assets.images.background)];
+  const startup = [];
   for (const [control, name] of [
     [check, 'tick'], [$('phrase-check'), 'tick'],
     [$('inspect-close'), 'close'], [$('victory-close'), 'close'],
   ]) {
-    const icon = image(assets.images[name]);
-    control.append(icon);
-    preload.push(icon);
+    control.append(image(assets.images[name], '', 'high'));
   }
 
   numbers.forEach((id) => {
@@ -548,8 +547,8 @@ async function init() {
     $('logs').append(canvas);
     slot.canvas = canvas;
     const composite = document.createElement('canvas');
-    composite.width = width;
-    composite.height = height;
+    composite.width = artWidth;
+    composite.height = artHeight;
     slot.composite = composite;
     slot.context = composite.getContext('2d');
 
@@ -564,37 +563,43 @@ async function init() {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'blanket';
+    button.hidden = true;
     button.style.width = `${width - rightX}px`;
     const piece = { id, home: home[id], image: right, button, slot: null };
     button.style.transform = locationOf(piece);
     button.addEventListener('click', () => openDefinition(piece));
     button.append(right);
     pieces.push(piece);
-    preload.push(slot.left, right);
+    startup.push(
+      slot.left.decode().then(() => compositingImage(slot.left)).then((pixels) => {
+        slot.leftPixels = pixels;
+        draw(slot);
+        updateControls();
+      }),
+      right.decode().then(() => compositingImage(right)).then((pixels) => {
+        piece.pixels = pixels;
+        button.hidden = false;
+        updateControls();
+      }),
+    );
   });
 
   // The initial keyboard order follows the shuffled tray, independent of answers.
   for (const piece of [...pieces].sort((a, b) => a.home - b.home)) {
     $('blankets').append(piece.button);
   }
+  updateControls();
+  board.hidden = false;
   try {
-    await Promise.all(preload.map((asset) => asset.decode()));
-    await Promise.all(pieces.map(async (piece) => {
-      const slot = slots[piece.id];
-      [slot.leftPixels, piece.pixels] = await Promise.all([
-        compositingImage(slot.left), compositingImage(piece.image),
-      ]);
-    }));
-    slots.forEach(draw);
-    board.hidden = false;
-    // Fetch the celebration artwork after the board is ready to play.
-    const pablo = image(assets.images.pablo, 'Merry Christmas, Pablo!');
+    await Promise.all(startup);
+    // Celebration art does not compete with the initial board.
+    const pablo = image(assets.images.pablo, 'Merry Christmas, Pablo!', 'low');
     $('greeting').append(pablo);
     greetingReady = pablo.decode().then(() => true, () => false);
   } catch {
     $('load-error').hidden = false;
+    board.hidden = true;
   }
-  updateControls();
 }
 
 init();

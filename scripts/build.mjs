@@ -19,6 +19,11 @@ const width = 1800;
 const height = 750;
 const leftWidth = 1001;
 const rightX = 800;
+const artScale = .8;
+const artWidth = width * artScale;
+const artHeight = height * artScale;
+const artRightX = rightX * artScale;
+const artLeftWidth = Math.round(leftWidth * artScale);
 const output = new Set();
 
 function publish(name, bytes) {
@@ -37,14 +42,14 @@ function decode(input, format) {
   ], { input, maxBuffer: 8 * 1024 * 1024 });
 }
 
-function losslessWebP(png, pixels, label) {
-  const encoded = execFileSync('cwebp', [
-    '-quiet', '-z', '9', '-exact', '-metadata', 'icc', '-o', '-', '--', '-',
-  ], { input: png, maxBuffer: 8 * 1024 * 1024 });
-  if (!decode(encoded, 'webp_pipe').equals(pixels)) {
-    throw new Error(`Lossless verification failed for ${label}`);
-  }
-  return encoded;
+function webp(png, options) {
+  return execFileSync('cwebp', ['-quiet', ...options, '-metadata', 'icc', '-o', '-', '--', '-'], {
+    input: png, maxBuffer: 8 * 1024 * 1024,
+  });
+}
+
+function qualityWebP(png, quality, ...options) {
+  return webp(png, ['-q', String(quality), '-m', '6', '-sharp_yuv', '-alpha_q', '100', ...options]);
 }
 
 function encodeHalf(pixels, w, h, label) {
@@ -52,7 +57,12 @@ function encodeHalf(pixels, w, h, label) {
     '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${w}x${h}`,
     '-i', '-', '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', '-',
   ], { input: pixels, maxBuffer: 8 * 1024 * 1024 });
-  return losslessWebP(png, pixels, label);
+  const encoded = qualityWebP(png, 88);
+  const decoded = decode(encoded, 'webp_pipe');
+  if (decoded.length !== pixels.length || !decoded.every((byte, index) => index % 4 !== 3 || byte === pixels[index])) {
+    throw new Error(`Alpha verification failed for ${label}`);
+  }
+  return encoded;
 }
 
 const pairs = [];
@@ -62,31 +72,27 @@ for (let id = 1; id <= 8; id++) {
   if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height) {
     throw new Error(`${path} dimensions changed. Review the split coordinates.`);
   }
-  const original = decode(png, 'png_pipe');
-  const left = Buffer.alloc(leftWidth * height * 4);
-  const rightWidth = width - rightX;
-  const right = Buffer.alloc(rightWidth * height * 4);
+  // Resize the whole log first so both halves share a pixel grid and alpha edge.
+  const resized = webp(png, ['-z', '0', '-resize', String(artWidth), String(artHeight)]);
+  const original = decode(resized, 'webp_pipe');
+  const left = Buffer.alloc(artLeftWidth * artHeight * 4);
+  const rightWidth = artWidth - artRightX;
+  const right = Buffer.alloc(rightWidth * artHeight * 4);
   let segment = 0;
-  for (let y = 0; y < height; y++) {
-    while (y > edge[segment + 1][0]) segment++;
+  for (let y = 0; y < artHeight; y++) {
+    const sourceY = y / artScale;
+    while (sourceY > edge[segment + 1][0] && segment < edge.length - 2) segment++;
     const [top, start] = edge[segment];
     const [bottom, end] = edge[segment + 1];
-    const seam = Math.round(start + (end - start) * (y - top) / (bottom - top));
-    const row = y * width * 4;
-    original.copy(left, y * leftWidth * 4, row, row + seam * 4);
-    right.set(original.subarray(row + seam * 4, row + width * 4),
-      (y * rightWidth + seam - rightX) * 4);
-    const leftRow = left.subarray(y * leftWidth * 4, (y * leftWidth + seam) * 4);
-    const rightOffset = (y * rightWidth + seam - rightX) * 4;
-    const rightRow = right.subarray(rightOffset, (y + 1) * rightWidth * 4);
-    if (!leftRow.equals(original.subarray(row, row + seam * 4))
-        || !rightRow.equals(original.subarray(row + seam * 4, row + width * 4))) {
-      throw new Error(`Reassembly differs from the original on log ${id}, row ${y}`);
-    }
+    const seam = Math.round(artScale * (start + (end - start) * (sourceY - top) / (bottom - top)));
+    const row = y * artWidth * 4;
+    const cut = row + seam * 4;
+    original.copy(left, y * artLeftWidth * 4, row, cut);
+    original.copy(right, (y * rightWidth + seam - artRightX) * 4, cut, row + artWidth * 4);
   }
   const halves = [
-    ['left', left, leftWidth, height],
-    ['right', right, rightWidth, height],
+    ['left', left, artLeftWidth, artHeight],
+    ['right', right, rightWidth, artHeight],
   ];
   const pair = {};
   for (const [side, pixels, w, h] of halves) {
@@ -97,14 +103,14 @@ for (let id = 1; id <= 8; id++) {
 }
 
 const images = {};
-for (const name of ['background', 'close', 'tick', 'pablo']) {
+for (const [name, quality, resize] of [
+  ['background', 87], ['close', 91, 320], ['tick', 91, 320], ['pablo', 91],
+]) {
   const png = readFileSync(`images/${name}.png`);
-  const webp = losslessWebP(png, decode(png, 'png_pipe'), name);
-  images[name] = webp.length < png.length
-    ? publish(`${name}.webp`, webp)
-    : publish(`${name}.png`, png);
+  const dimensions = resize ? ['-resize', String(resize), '0'] : [];
+  images[name] = publish(`${name}.webp`, qualityWebP(png, quality, ...dimensions));
 }
-const geometry = { width, height, rightX };
+const geometry = { width, height, rightX, artWidth, artHeight, artRightX };
 const config = JSON.stringify({ images, pairs, geometry });
 const js = publish('game.js', `const assets = ${config};\n${readFileSync('src/game.js', 'utf8')}`);
 const css = publish('game.css', readFileSync('src/game.css', 'utf8'));
