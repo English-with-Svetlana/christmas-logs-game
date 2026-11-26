@@ -54,6 +54,7 @@ button:focus-visible, input:focus-visible {
   transform-origin: 0 0;
 }
 .blanket img { pointer-events: none; }
+.blanket img, #definition img { position: absolute; left: 0; }
 .blanket.joined img { opacity: 0; }
 .blanket:disabled { pointer-events: none; }
 #check { left: 1494px; top: 975px; width: 86px; }
@@ -99,6 +100,7 @@ dialog[open] { animation: reveal 220ms ease-out both; }
 .close { width: 88px; }
 #inspect-close { left: 1434px; top: 175px; }
 #definition {
+  aspect-ratio: 4 / 3;
   position: absolute;
   left: 510px;
   top: 47px;

@@ -24,6 +24,9 @@ const artWidth = width * artScale;
 const artHeight = height * artScale;
 const artRightX = rightX * artScale;
 const artLeftWidth = Math.round(leftWidth * artScale);
+// The blanket has a transparent header and outer margins. Keep the origin
+// and an aligned crop so canvas placement and the preview use the same grid.
+const blanketCrop = { y: 144, width: 784, height: 448 };
 const output = new Set();
 
 function publish(name, bytes) {
@@ -65,6 +68,24 @@ function encodeHalf(pixels, w, h, label) {
   return encoded;
 }
 
+function cropBlanket(pixels, width) {
+  const crop = Buffer.alloc(blanketCrop.width * blanketCrop.height * 4);
+  for (let y = 0; y < artHeight; y++) {
+    const row = y * width * 4;
+    const inside = y >= blanketCrop.y && y < blanketCrop.y + blanketCrop.height;
+    if (inside) {
+      pixels.copy(crop, (y - blanketCrop.y) * blanketCrop.width * 4,
+        row, row + blanketCrop.width * 4);
+    }
+    for (let x = inside ? blanketCrop.width : 0; x < width; x++) {
+      if (pixels[row + x * 4 + 3] > 1) {
+        throw new Error('The blanket crop would remove visible artwork.');
+      }
+    }
+  }
+  return crop;
+}
+
 const pairs = [];
 for (let id = 1; id <= 8; id++) {
   const path = `images/${id}.png`;
@@ -92,7 +113,7 @@ for (let id = 1; id <= 8; id++) {
   }
   const halves = [
     ['left', left, artLeftWidth, artHeight],
-    ['right', right, rightWidth, artHeight],
+    ['right', cropBlanket(right, rightWidth), blanketCrop.width, blanketCrop.height],
   ];
   const pair = {};
   for (const [side, pixels, w, h] of halves) {
@@ -110,13 +131,13 @@ for (const [name, quality, resize] of [
   const dimensions = resize ? ['-resize', String(resize), '0'] : [];
   images[name] = publish(`${name}.webp`, qualityWebP(png, quality, ...dimensions));
 }
-const geometry = { width, height, rightX, artWidth, artHeight, artRightX };
+const geometry = { width, height, rightX, artWidth, artHeight, artRightX, blanketCrop };
 const config = JSON.stringify({ images, pairs, geometry });
 const js = publish('game.js', `const assets = ${config};\n${readFileSync('src/game.js', 'utf8')}`);
 const css = publish('game.css', readFileSync('src/game.css', 'utf8'));
 const html = readFileSync('src/index.html', 'utf8');
-writeFileSync('docs/index.html', html.replaceAll(/@@(js|css|background)@@/g,
-  (_, key) => ({ js, css, background: images.background })[key]));
+writeFileSync('docs/index.html', html.replaceAll(/@@(js|css|background|firstLog|fifthLog)@@/g,
+  (_, key) => ({ js, css, background: images.background, firstLog: pairs[0].left, fifthLog: pairs[4].left })[key]));
 writeFileSync('docs/.nojekyll', '');
 for (const filename of readdirSync('docs/assets')) {
   if (/\.[a-f0-9]{12}\.(js|css|png|webp)$/.test(filename) && !output.has(filename)) {

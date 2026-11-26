@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const { width, height, rightX, artWidth, artHeight, artRightX } = assets.geometry;
+const { width, height, rightX, artWidth, artHeight, artRightX, blanketCrop } = assets.geometry;
 const board = $('board');
 const stage = $('stage');
 const inspect = $('inspect');
@@ -136,7 +136,7 @@ function draw(slot) {
   // between two independently resampled, complementary alpha edges.
   slot.context.clearRect(0, 0, artWidth, artHeight);
   slot.context.drawImage(slot.leftPixels, 0, 0);
-  if (slot.piece) slot.context.drawImage(slot.piece.pixels, artRightX, 0);
+  if (slot.piece) slot.context.drawImage(slot.piece.pixels, artRightX, blanketCrop.y);
   present(slot);
 }
 
@@ -531,13 +531,13 @@ async function init() {
     [check, 'tick'], [$('phrase-check'), 'tick'],
     [$('inspect-close'), 'close'], [$('victory-close'), 'close'],
   ]) {
-    control.append(image(assets.images[name], '', 'high'));
+    control.append(image(assets.images[name]));
   }
 
   numbers.forEach((id) => {
     const slot = slots[id];
     const [expression, definition] = vocabulary[id];
-    slot.left = image(assets.pairs[id].left);
+    slot.left = image(assets.pairs[id].left, '', id === 0 || id === 4 ? 'high' : 'auto');
     const canvas = document.createElement('canvas');
     canvas.className = 'log';
     canvas.style.cssText = `left:${slot.x}px;top:${slot.y}px;width:${width * logScale}px;height:${height * logScale}px`;
@@ -559,11 +559,14 @@ async function init() {
     slot.destination = destination;
 
     const right = image(assets.pairs[id].right, definition);
+    right.style.top = `${100 * blanketCrop.y / artHeight}%`;
+    right.style.width = `${100 * blanketCrop.width / (artWidth - artRightX)}%`;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'blanket';
     button.hidden = true;
     button.style.width = `${width - rightX}px`;
+    button.style.height = `${height}px`;
     const piece = { id, home: home[id], image: right, button, slot: null };
     button.style.transform = locationOf(piece);
     button.addEventListener('click', () => openDefinition(piece));

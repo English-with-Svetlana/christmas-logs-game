@@ -1,8 +1,8 @@
-const assets = {"images":{"background":"./assets/background.38a92360688b.webp","close":"./assets/close.1378402bc0bd.webp","tick":"./assets/tick.da8141a6c20a.webp","pablo":"./assets/pablo.55595b300bd9.webp"},"pairs":[{"left":"./assets/1-left.d808a68394de.webp","right":"./assets/1-right.0640dc4b5462.webp"},{"left":"./assets/2-left.f7588904308b.webp","right":"./assets/2-right.325ec56cac03.webp"},{"left":"./assets/3-left.16aa717ef51f.webp","right":"./assets/3-right.d603fd66fa8f.webp"},{"left":"./assets/4-left.d6c04d9a8338.webp","right":"./assets/4-right.9ddf8e132491.webp"},{"left":"./assets/5-left.47fa57f45e8f.webp","right":"./assets/5-right.3306aaf955ff.webp"},{"left":"./assets/6-left.99580d1582cd.webp","right":"./assets/6-right.d2de8a1f8883.webp"},{"left":"./assets/7-left.5cc84c268b0a.webp","right":"./assets/7-right.1d870d958e8e.webp"},{"left":"./assets/8-left.3289d1e28376.webp","right":"./assets/8-right.a705b09bab2b.webp"}],"geometry":{"width":1800,"height":750,"rightX":800,"artWidth":1440,"artHeight":600,"artRightX":640}};
+const assets = {"images":{"background":"./assets/background.38a92360688b.webp","close":"./assets/close.1378402bc0bd.webp","tick":"./assets/tick.da8141a6c20a.webp","pablo":"./assets/pablo.55595b300bd9.webp"},"pairs":[{"left":"./assets/1-left.d808a68394de.webp","right":"./assets/1-right.cf6cd2294534.webp"},{"left":"./assets/2-left.f7588904308b.webp","right":"./assets/2-right.dfe7a6af0030.webp"},{"left":"./assets/3-left.16aa717ef51f.webp","right":"./assets/3-right.1177f9be04d5.webp"},{"left":"./assets/4-left.d6c04d9a8338.webp","right":"./assets/4-right.4970f26fb3f3.webp"},{"left":"./assets/5-left.47fa57f45e8f.webp","right":"./assets/5-right.2f9c4ddbca34.webp"},{"left":"./assets/6-left.99580d1582cd.webp","right":"./assets/6-right.037c05b928bc.webp"},{"left":"./assets/7-left.5cc84c268b0a.webp","right":"./assets/7-right.60cfc9bf4674.webp"},{"left":"./assets/8-left.3289d1e28376.webp","right":"./assets/8-right.5a9e938a78a9.webp"}],"geometry":{"width":1800,"height":750,"rightX":800,"artWidth":1440,"artHeight":600,"artRightX":640,"blanketCrop":{"y":144,"width":784,"height":448}}};
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const { width, height, rightX, artWidth, artHeight, artRightX } = assets.geometry;
+const { width, height, rightX, artWidth, artHeight, artRightX, blanketCrop } = assets.geometry;
 const board = $('board');
 const stage = $('stage');
 const inspect = $('inspect');
@@ -137,7 +137,7 @@ function draw(slot) {
   // between two independently resampled, complementary alpha edges.
   slot.context.clearRect(0, 0, artWidth, artHeight);
   slot.context.drawImage(slot.leftPixels, 0, 0);
-  if (slot.piece) slot.context.drawImage(slot.piece.pixels, artRightX, 0);
+  if (slot.piece) slot.context.drawImage(slot.piece.pixels, artRightX, blanketCrop.y);
   present(slot);
 }
 
@@ -532,13 +532,13 @@ async function init() {
     [check, 'tick'], [$('phrase-check'), 'tick'],
     [$('inspect-close'), 'close'], [$('victory-close'), 'close'],
   ]) {
-    control.append(image(assets.images[name], '', 'high'));
+    control.append(image(assets.images[name]));
   }
 
   numbers.forEach((id) => {
     const slot = slots[id];
     const [expression, definition] = vocabulary[id];
-    slot.left = image(assets.pairs[id].left);
+    slot.left = image(assets.pairs[id].left, '', id === 0 || id === 4 ? 'high' : 'auto');
     const canvas = document.createElement('canvas');
     canvas.className = 'log';
     canvas.style.cssText = `left:${slot.x}px;top:${slot.y}px;width:${width * logScale}px;height:${height * logScale}px`;
@@ -560,11 +560,14 @@ async function init() {
     slot.destination = destination;
 
     const right = image(assets.pairs[id].right, definition);
+    right.style.top = `${100 * blanketCrop.y / artHeight}%`;
+    right.style.width = `${100 * blanketCrop.width / (artWidth - artRightX)}%`;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'blanket';
     button.hidden = true;
     button.style.width = `${width - rightX}px`;
+    button.style.height = `${height}px`;
     const piece = { id, home: home[id], image: right, button, slot: null };
     button.style.transform = locationOf(piece);
     button.addEventListener('click', () => openDefinition(piece));
