@@ -1,0 +1,30 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Dependencies and caches
+node_modules/
+.cache/
+.npm/
+.pnpm-store/
+__pycache__/
+.venv/
+.pytest_cache/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Local logs, temporary files and browser test output
+*.log
+*.tmp
+/tmp/
+/temp/
+/playwright-report/
+/test-results/
+/coverage/
+/screenshots/
