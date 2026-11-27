@@ -5,8 +5,16 @@ body {
   position: relative;
   overflow: clip;
   contain: paint;
-  background: #381707 center / cover no-repeat;
+  background: #381707;
   font-family: system-ui, sans-serif;
+}
+.basement {
+  position: absolute;
+  /* Extend past the viewport so the blur cannot expose its edges. */
+  inset: -6px;
+  background: center / cover no-repeat;
+  filter: brightness(78%) saturate(85%) blur(2px);
+  pointer-events: none;
 }
 #stage {
   --scale: 1;
