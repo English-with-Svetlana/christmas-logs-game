@@ -50,17 +50,10 @@
       // Check independently of the game script so cached HTML can update
       // without waiting for the game assets.
       let played = false;
-      let updating = false;
       for (const event of ['pointerdown', 'keydown', 'click']) {
-        addEventListener(event, () => {
-          played = true;
-          if (updating) {
-            updating = false;
-            // A slow navigation can still be pending when gameplay begins.
-            window.stop();
-          }
-        }, { once: true, capture: true });
+        addEventListener(event, () => { played = true; }, { once: true, capture: true });
       }
+      const stage = document.getElementById('stage');
       async function checkVersion() {
         if (played) return;
         try {
@@ -70,16 +63,27 @@
           if (!response.ok) return;
           const latest = (await response.text()).trim();
           if (played || latest === revision || !/^[a-f0-9]{12}$/.test(latest)) return;
-          url.searchParams.set(updateKey, latest);
-          updating = true;
-          location.replace(url.href);
+          const updateUrl = new URL(url);
+          updateUrl.searchParams.set(updateKey, latest);
+          const update = await fetch(updateUrl);
+          if (!update.ok) return;
+          const entry = await update.text();
+          if (played || !entry.includes(`const revision = '${latest}';`)) return;
+          // Keep the current board playable while the new entry loads.
+          // Once it is ready, prevent a new game from starting during navigation.
+          stage.inert = true;
+          location.replace(updateUrl.href);
         } catch {
+          stage.inert = false;
           // The game can still run during a temporary update-check failure.
         }
       }
       if (!refreshed) checkVersion();
       addEventListener('pageshow', (event) => {
-        if (event.persisted) checkVersion();
+        if (event.persisted) {
+          stage.inert = false;
+          checkVersion();
+        }
       });
     })();
   </script>
