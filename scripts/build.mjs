@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
@@ -129,6 +129,18 @@ for (const [name, quality, resize] of [
 ]) {
   const png = readFileSync(`images/${name}.png`);
   const dimensions = resize ? ['-resize', String(resize), '0'] : [];
+  if (name === 'background') {
+    const width = png.readUInt32BE(16);
+    const height = png.readUInt32BE(20);
+    const scale = Math.floor(Math.min(width / 16, height / 9));
+    const cropWidth = scale * 16;
+    const cropHeight = scale * 9;
+    if (width !== cropWidth || height !== cropHeight) {
+      // Trim only the edge pixels needed for an exact 16:9 WebP.
+      dimensions.push('-crop', String(Math.floor((width - cropWidth) / 2)),
+        String(Math.floor((height - cropHeight) / 2)), String(cropWidth), String(cropHeight));
+    }
+  }
   images[name] = publish(`${name}.webp`, qualityWebP(png, quality, ...dimensions));
 }
 const geometry = { width, height, rightX, artWidth, artHeight, artRightX, blanketCrop };
@@ -142,9 +154,4 @@ const revision = createHash('sha256').update(entry).digest('hex').slice(0, 12);
 writeFileSync('docs/index.html', entry.replace('@@revision@@', revision));
 writeFileSync('docs/version.txt', `${revision}\n`);
 writeFileSync('docs/.nojekyll', '');
-for (const filename of readdirSync('docs/assets')) {
-  if (/\.[a-f0-9]{12}\.(js|css|png|webp)$/.test(filename) && !output.has(filename)) {
-    unlinkSync(`docs/assets/${filename}`);
-  }
-}
 console.log(`Built docs/index.html and ${output.size} fingerprinted resources.`);

@@ -6,11 +6,11 @@
   <title>Christmas vocabulary match</title>
   <link rel="preload" as="image" href="./assets/1-left.d808a68394de.webp" fetchpriority="high">
   <link rel="preload" as="image" href="./assets/5-left.47fa57f45e8f.webp" fetchpriority="high">
-  <link rel="preload" as="image" href="./assets/background.38a92360688b.webp">
+  <link rel="preload" as="image" href="./assets/background.2ef38989d50e.webp">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./assets/game.9b050b070139.css">
 </head>
-<body style="background-image: url('./assets/background.38a92360688b.webp')">
+<body style="background-image: url('./assets/background.2ef38989d50e.webp')">
   <main id="stage" aria-label="Christmas vocabulary match">
     <section id="board" aria-label="Vocabulary matching" hidden>
       <div id="logs"></div>
@@ -30,15 +30,14 @@
       <div id="destinations"></div>
       <button id="return" type="button" hidden>Return to tray</button>
     </dialog>
-    <dialog id="victory" aria-label="Merry Christmas, Pablo!">
+    <dialog id="victory" aria-modal="true" aria-label="Merry Christmas, Pablo!">
       <canvas id="confetti" width="1920" height="1080" aria-hidden="true"></canvas>
       <div id="greeting"></div>
-      <button id="victory-close" class="image-button close" type="button" aria-label="Close celebration"></button>
     </dialog>
   </main>
   <script>
     (() => {
-      const revision = 'b79b0eccd37f';
+      const revision = '40e484d9a023';
       const url = new URL(location.href);
       const updateKey = '_game_revision';
       const refreshed = url.searchParams.has(updateKey);
@@ -48,11 +47,19 @@
       }
       if (!/^https?:$/.test(url.protocol)) return;
 
-      // Check independently of the game script so cached HTML can recover
-      // even if its old fingerprinted assets have already been removed.
+      // Check independently of the game script so cached HTML can update
+      // without waiting for the game assets.
       let played = false;
-      for (const event of ['pointerdown', 'keydown']) {
-        addEventListener(event, () => { played = true; }, { once: true, capture: true });
+      let updating = false;
+      for (const event of ['pointerdown', 'keydown', 'click']) {
+        addEventListener(event, () => {
+          played = true;
+          if (updating) {
+            updating = false;
+            // A slow navigation can still be pending when gameplay begins.
+            window.stop();
+          }
+        }, { once: true, capture: true });
       }
       async function checkVersion() {
         if (played) return;
@@ -64,6 +71,7 @@
           const latest = (await response.text()).trim();
           if (played || latest === revision || !/^[a-f0-9]{12}$/.test(latest)) return;
           url.searchParams.set(updateKey, latest);
+          updating = true;
           location.replace(url.href);
         } catch {
           // The game can still run during a temporary update-check failure.
@@ -75,6 +83,6 @@
       });
     })();
   </script>
-  <script defer src="./assets/game.4f844c87d0ec.js"></script>
+  <script defer src="./assets/game.2f86db17c94d.js"></script>
 </body>
 </html>

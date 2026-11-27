@@ -37,7 +37,7 @@ docs/
 2. With Node.js 20 or later, FFmpeg, and `cwebp` installed locally, run `node scripts/build.mjs`. The script resizes whole logs before splitting them on a shared pixel grid, then uses high-quality WebP and verifies the split halves’ alpha channels after encoding. The full-resolution PNG originals stay in `images/`.
 3. Preview `/docs/` and check matching, feedback, and the phrase stage. Keep the generated `docs/` files together when committing an update.
 
-The entry URL stays stable. Each build embeds content-hashed asset URLs, generates a revision marker, and removes superseded generated files. GitHub Pages provides HTTP validators such as ETags and controls its own HTML cache lifetime. The page checks a fresh, low-priority version marker without blocking gameplay. If a newer build is available, the iframe refreshes once and restores its original URL. A player who has already interacted keeps their current game. Reopen the iframe to check again. A presentation that keeps the same iframe running indefinitely will keep its current game.
+The entry URL stays stable. Each build embeds content-hashed asset URLs, generates a revision marker, and retains previous fingerprinted assets so cached HTML can still load. GitHub Pages provides HTTP validators such as ETags and controls its own HTML cache lifetime. The page checks a fresh, low-priority version marker without blocking gameplay. If a newer build is available, the iframe refreshes once and restores its original URL. A player who has already interacted keeps their current game. Reopen the iframe to check again. A presentation that keeps the same iframe running indefinitely will keep its current game.
 
 ## Publish when ready
 

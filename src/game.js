@@ -168,7 +168,7 @@ function announce(message) {
 function openDialog(dialog) {
   board.inert = true;
   dialog.show();
-  dialog.querySelector('.close').focus();
+  (dialog.querySelector('.close') ?? dialog).focus();
 }
 
 function closeDialog(dialog) {
@@ -282,6 +282,11 @@ async function checkMatches() {
     play('correct');
     play('victory');
     openDialog(victory);
+    setTimeout(() => {
+      closeDialog(victory);
+      $('phrase').hidden = false;
+      $('phrase-check').focus();
+    }, 3000);
     celebrate();
     return;
   }
@@ -338,37 +343,31 @@ function celebrate() {
   requestAnimationFrame(frame);
 }
 
-function closeVictory() {
-  closeDialog(victory);
-  $('phrase').hidden = false;
-  $('phrase-check').focus();
-}
-
 $('inspect-close').addEventListener('click', () => closeDefinition());
-$('victory-close').addEventListener('click', closeVictory);
 $('return').addEventListener('click', () => assign(null));
 check.addEventListener('click', checkMatches);
 
-for (const [dialog, close] of [[inspect, closeDefinition], [victory, closeVictory]]) {
-  dialog.setAttribute('aria-modal', 'true');
-  dialog.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
-    }
-    if (event.key !== 'Tab') return;
-    const controls = [...dialog.querySelectorAll('button:not(:disabled):not([hidden])')];
-    const first = controls[0];
-    const last = controls.at(-1);
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  });
-}
+victory.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' || event.key === 'Tab') event.preventDefault();
+});
+inspect.setAttribute('aria-modal', 'true');
+inspect.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeDefinition();
+  }
+  if (event.key !== 'Tab') return;
+  const controls = [...inspect.querySelectorAll('button:not(:disabled):not([hidden])')];
+  const first = controls[0];
+  const last = controls.at(-1);
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 function fireworkSound(burst) {
   if (audio?.state !== 'running') return;
@@ -529,7 +528,7 @@ async function init() {
   const startup = [];
   for (const [control, name] of [
     [check, 'tick'], [$('phrase-check'), 'tick'],
-    [$('inspect-close'), 'close'], [$('victory-close'), 'close'],
+    [$('inspect-close'), 'close'],
   ]) {
     control.append(image(assets.images[name]));
   }
