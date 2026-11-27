@@ -8,9 +8,12 @@ const inspect = $('inspect');
 const victory = $('victory');
 const check = $('check');
 const input = $('answer');
+const phrase = $('phrase');
 const logScale = .304;
+const phraseLogScale = .27;
 const trayScale = .31;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const canHover = matchMedia('(hover: hover)');
 const vocabulary = [
   ['Rent a cottage', 'to pay money to stay in a house'],
   ['Be wrapped in a peaceful silence', 'to be surrounded by complete quietness, with almost no noise around'],
@@ -31,6 +34,7 @@ const slots = numbers.map((index) => ({
 }));
 const pieces = [];
 let selected = null;
+let hoveredLog = null;
 let busy = false;
 let won = false;
 let fireworksPlayed = false;
@@ -92,6 +96,28 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+function enlargeLog(log = null) {
+  if (hoveredLog === log) return;
+  hoveredLog?.classList.remove('enlarged');
+  hoveredLog = log;
+  hoveredLog?.classList.add('enlarged');
+}
+
+board.addEventListener('pointermove', (event) => {
+  if (!canHover.matches || event.pointerType === 'touch' || won) return;
+  // Use the original artwork bounds, regardless of the transform or blanket hit target.
+  const bounds = stage.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) / stageScale;
+  const y = (event.clientY - bounds.top) / stageScale;
+  const slot = slots.find((slot) => {
+    const logWidth = slot.piece ? width : slot.leftPixels?.width * width / artWidth;
+    return x >= slot.x && x < slot.x + logWidth * logScale
+      && y >= slot.y && y < slot.y + height * logScale;
+  });
+  enlargeLog(slot?.canvas);
+});
+board.addEventListener('pointerleave', () => enlargeLog());
+
 function image(src, alt = '', priority = 'auto') {
   const element = new Image();
   element.alt = alt;
@@ -142,7 +168,8 @@ function draw(slot) {
 
 function present(slot) {
   const { canvas, composite } = slot;
-  const scale = Math.min(1, logScale * stageScale * devicePixelRatio);
+  const layoutScale = phrase.hidden ? logScale : phraseLogScale;
+  const scale = Math.min(1, layoutScale * stageScale * devicePixelRatio);
   const displayWidth = Math.max(1, Math.round(width * scale));
   const displayHeight = Math.max(1, Math.round(height * scale));
   if (canvas.width !== displayWidth || canvas.height !== displayHeight) {
@@ -166,6 +193,7 @@ function announce(message) {
 }
 
 function openDialog(dialog) {
+  enlargeLog();
   board.inert = true;
   dialog.show();
   (dialog.querySelector('.close') ?? dialog).focus();
@@ -284,7 +312,13 @@ async function checkMatches() {
     openDialog(victory);
     setTimeout(() => {
       closeDialog(victory);
-      $('phrase').hidden = false;
+      $('blankets').hidden = true;
+      phrase.hidden = false;
+      for (const slot of slots) {
+        slot.canvas.style.width = `${width * phraseLogScale}px`;
+        slot.canvas.style.height = `${height * phraseLogScale}px`;
+        present(slot);
+      }
       $('phrase-check').focus();
     }, 3000);
     celebrate();
@@ -503,10 +537,10 @@ function clearAnswerFeedback() {
   input.classList.remove('accepted');
 }
 input.addEventListener('input', clearAnswerFeedback);
-$('phrase').addEventListener('submit', (event) => {
+phrase.addEventListener('submit', (event) => {
   event.preventDefault();
   clearAnswerFeedback();
-  if (input.value.replace(/\s+/gu, '').toUpperCase() === 'THEMYSTERYGOESON') {
+  if (input.value.trim().replace(/ +/g, ' ').toLowerCase() === 'the mystery goes on') {
     play('phrase');
     input.classList.add('accepted');
     announce('Correct secret phrase.');
@@ -540,6 +574,8 @@ async function init() {
     const canvas = document.createElement('canvas');
     canvas.className = 'log';
     canvas.style.cssText = `left:${slot.x}px;top:${slot.y}px;width:${width * logScale}px;height:${height * logScale}px`;
+    const hoverOrigin = ['top', 'center', 'center', 'bottom'][id % 4];
+    canvas.style.setProperty('--hover-origin', hoverOrigin);
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `Log ${id + 1}: ${expression}`);
     $('logs').append(canvas);
